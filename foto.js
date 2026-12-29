@@ -139,14 +139,20 @@ const FotoRezept = (() => {
   const rTime = /(?:arbeits|zubereitungs|gesamt|koch|back)?zeit(?:\s*(?:ca\.?|etwa))?[:\s]*(?:ca\.?\s*|etwa\s*)?(\d+(?:[.,]\d+)?\s*(?:min(?:uten)?|std|stunden?|h)(?![\p{L}])\.?(?:\s*\d+\s*min(?:uten)?\.?)?)/iu;
   const rServ = /(\d+)(?:\s*(?:-|–|bis)\s*\d+)?\s*(?:portion|person|stück(?![\p{L}])|pers\.)/iu;
   const rNo = /^(?:schritt )?\d{1,2} ?[.):] ?(?=\D)/i;
+  const rDur = /(\d+ ?(?:min(?:uten)?|std|stunden?)(?![\p{L}])\.?(?: ?\d+ ?min(?:uten)?(?![\p{L}])\.?)?)/iu;
+  // Sternebewertung von Rezeptseiten, z. B. „4,6 (213)“ oder „213 Bewertungen“
+  const rStars = /[★☆⭐]|(?<!\d)[0-5][.,]\d ?\(\d+\)|\d ?(?:bewertungen|kommentare)(?![\p{L}])/iu;
   const isMeta = (t) => /^\W*\d*\W*$/.test(t) || (t.length < 60 && !rUnit.test(t) && !rIng.test(t) && !rStep.test(t) &&
-    (rTime.test(t) || /^(?:für |ergibt )?(?:ca\.? )?\d+(?: ?(?:-|–|bis) ?\d+)? (?:portionen|portion|personen|person|stück)(?![\p{L}])[^,]{0,12}$/iu.test(t) || /\d\s*(?:kcal|kj)(?![\p{L}])/iu.test(t)));
+    (rTime.test(t) || rStars.test(t) || /^(?:für |ergibt )?(?:ca\.? )?\d+(?: ?(?:-|–|bis) ?\d+)? (?:portionen|portion|personen|person|stück)(?![\p{L}])[^,]{0,12}$/iu.test(t) || /\d\s*(?:kcal|kj)(?![\p{L}])/iu.test(t)));
 
   // Zeilen eines Absatzes verbinden, Silbentrennung am Zeilenende auflösen
   const glue = (a, b) => /\p{L}-$/u.test(a) && /^\p{Ll}/u.test(b) && !/^(?:und|oder|bzw)(?![\p{L}])/u.test(b) ? a.slice(0, -1) + b : `${a} ${b}`;
 
   function sort(pages, findTitle) {
     const all = pages.flat(2), text = all.map((l) => l.t).join('\n');
+    // Kopf der Seite bis zu den Zutaten: nur dort ist eine Zeile wie „25 Min. einfach“ eine Angabe und kein Arbeitsschritt
+    const top = all.slice(0, Math.max(0, all.findIndex((l) => rIng.test(l.t) || rStep.test(l.t) || rUnit.test(l.t))));
+    const isDur = (l) => top.includes(l) && l.t.length < 30 && /^\d+ ?(?:min|std|stunde)/i.test(l.t);
     let title = '';
     if (findTitle) {
       // Der Titel ist die größte Schrift auf der ersten Seite, auch über mehrere Zeilen
@@ -192,7 +198,7 @@ const FotoRezept = (() => {
         else pre.push(L.reduce(glue));
       };
       for (const l of para) {
-        if (l.skip || isMeta(l.t)) continue;
+        if (l.skip || isMeta(l.t) || isDur(l)) continue;
         const m = rIng.test(l.t) && l.t.length < 60 ? 'ing' : rStep.test(l.t) && (l.t.length < 30 || /^\p{L}+:/u.test(l.t)) ? 'st' : '';
         if (!m) { part.push(l); continue; }
         flush(); mode = m;
@@ -203,7 +209,7 @@ const FotoRezept = (() => {
     // Text vor den Zutaten ist die Beschreibung, ohne Zutaten oder Schritte ist er die Zubereitung
     const intro = findTitle && ing.length && st.length;
     if (!intro) st.unshift(...pre.filter((t) => t.length > 30));
-    const time = text.match(rTime) || (all.find((l) => l.t.length < 45 && rServ.test(l.t))?.t.match(/(\d+ ?(?:min(?:uten)?|std|stunden?)(?![\p{L}])\.?)/iu)), serv = text.match(rServ);
+    const time = text.match(rTime) || top.find((l) => l.t.length < 60 && rDur.test(l.t))?.t.match(rDur), serv = text.match(rServ);
     return {title: caps(title), desc: intro ? pre.filter((d) => d.length > 25).join(' ').slice(0, 300) : '', ing,
       st: st.map((s) => s.replace(rNo, '').trim()).filter((s) => s.length > 2), time: time ? time[1].trim() : '', serv: serv ? serv[1] : ''};
   }
