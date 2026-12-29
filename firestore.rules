@@ -1,0 +1,28 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Haupthandy: angemeldet mit dem Passwort des Hauptkontos.
+    function haupt() {
+      return request.auth != null && request.auth.token.email == 'kochbuch@example.com';
+    }
+    // Weitere Handys: nur, wenn das Haupthandy sie freigegeben hat.
+    function frei() {
+      return haupt() || (request.auth != null
+        && exists(/databases/$(database)/documents/devices/$(request.auth.uid))
+        && get(/databases/$(database)/documents/devices/$(request.auth.uid)).data.ok == true);
+    }
+    match /recipes/{id} { allow read, write: if frei(); }
+    match /categories/{id} { allow read, write: if frei(); }
+    match /devices/{uid} {
+      allow get: if haupt() || (request.auth != null && request.auth.uid == uid);
+      allow list, update, delete: if haupt();
+      // Ein neues Handy darf sich nur selbst eintragen, und nur als "noch nicht freigegeben".
+      allow create: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['name', 'code', 'ok', 'at'])
+        && request.resource.data.ok == false
+        && request.resource.data.name is string && request.resource.data.name.size() <= 40
+        && request.resource.data.code is string && request.resource.data.code.size() == 4
+        && request.resource.data.at is number;
+    }
+  }
+}
