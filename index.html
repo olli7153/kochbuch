@@ -78,7 +78,7 @@ header,.chips,.grid,.stat{position:relative;z-index:1}.stat{padding:0 clamp(14px
 </head>
 <body>
 <div id="boom"></div><div id="toast" role="status"></div><input type="file" id="tilePic" accept="image/*" hidden><div id="bgimg"></div><div id="fx"></div><header><h1><span>🍳</span> Mein Kochbuch</h1>
-<div class="bar"><input id="q" type="search" placeholder="Rezept suchen …"><button class="btn g" id="bcat">Kategorien</button><button class="btn g" id="bset" title="Aussehen">⚙</button><button class="btn" id="bnew">+ Rezept</button></div></header>
+<div class="bar"><input id="q" type="search" placeholder="Rezept suchen …"><button class="btn g" id="bcat">Kategorien</button><button class="btn g" id="bset" title="Aussehen">⚙</button><button class="btn g" id="bcam" title="Rezept fotografieren" aria-label="Rezept fotografieren">📷</button><button class="btn" id="bnew">+ Rezept</button></div></header>
 <div class="stat" id="st"></div><div class="chips" id="chips"></div>
 <main class="grid" id="grid"></main>
 
@@ -89,7 +89,11 @@ header,.chips,.grid,.stat{position:relative;z-index:1}.stat{padding:0 clamp(14px
 <div class="ov" id="ovD"><div class="mod" id="mD"></div></div>
 <div class="ov" id="ovE"><div class="mod">
 <button class="x" data-close>×</button><h2 id="eh">Neues Rezept</h2>
-<div class="ai"><b>✨ Von Claude ausfüllen lassen</b>
+<div class="ai" id="fotoBox"><b>📷 Rezept fotografieren</b><p class="meta" style="margin:4px 0 10px">Seite gerade von oben und bei gutem Licht aufnehmen. Der Text wird auf dem Handy gelesen, das Foto wird nicht verschickt.</p>
+<div class="row"><button class="btn" id="bShot">Kamera öffnen</button><button class="btn g" id="bGal">Aus Fotos wählen</button></div>
+<input type="file" id="shotF" accept="image/*" capture="environment" hidden><input type="file" id="galF" accept="image/*" multiple hidden>
+<div class="msg" id="shotMsg" role="status"></div><details id="shotCmp" hidden><summary style="cursor:pointer">Foto zum Vergleichen</summary><div id="shotPics"></div></details></div>
+<div class="ai" id="pdfBox"><b>✨ Von Claude ausfüllen lassen</b>
 <label>Link zum Rezept</label><input id="aLink" type="url" placeholder="https://…">
 <label>Rezepttext (aus der Seite kopieren – für beste Ergebnisse)</label><textarea id="aTxt" rows="3" placeholder="Zutaten und Zubereitung einfügen …"></textarea>
 <label>Oder Foto (Rezeptseite, Screenshot, Gericht)</label><input id="aImg" type="file" accept="image/*">
@@ -123,6 +127,7 @@ header,.chips,.grid,.stat{position:relative;z-index:1}.stat{padding:0 clamp(14px
 <details class="meta" style="margin-top:14px"><summary style="cursor:pointer">Bildnachweise</summary><p>Fotos der Animationen: <a href="https://creativecommons.org/licenses/by/2.0/" target="_blank" rel="noopener noreferrer">CC BY 2.0</a>, freigestellt und verkleinert.</p><p>Hintergrundbild: Cass Gilbert (1859–1934), „Old House at Segovia, Spain“, 1920, <a href="https://americanart.si.edu/collections/search/artwork/?id=9049" target="_blank" rel="noopener noreferrer">Smithsonian American Art Museum</a>, gemeinfrei (CC0).</p><div id="cred"></div></details>
 <div style="margin-top:14px"><button class="btn g" id="sReset">Aussehen zurücksetzen</button> <button class="btn g" id="bOut">Dieses Handy abmelden</button></div></div></div>
 <script defer src="vendor/pdf.min.js"></script>
+<script defer src="foto.js"></script>
 <script>const kbReady=new Promise(r=>{window.kbResolve=r})</script>
 <script type="module" src="store.js"></script>
 <script>
@@ -243,10 +248,26 @@ function edit(id){
   $('#fT').value=r?.title||'';$('#fZ').value=r?.time||'';$('#fP').value=r?.servings||'';$('#fD').value=r?.desc||'';
   $('#fI').value=(r?.ingredients||[]).join('\n');$('#fS').value=(r?.steps||[]).join('\n');$('#fL').value=r?.source||'';
   $('#aLink').value='';$('#aTxt').value='';$('#aMsg').textContent='';$('#eMsg').textContent='';
-  $('#aImg').value='';$('#aPdf').value='';$('#fF').value='';prev();shut();open('#ovE');
+  $('#aImg').value='';$('#aPdf').value='';$('#fF').value='';shotReset();prev();shut();open('#ovE');
 }
 function prev(){const p=$('#fPrev');if(safeUrl(imgUrl)){p.src=imgUrl;p.style.display='block'}else p.style.display='none'}
 $('#bnew').onclick=()=>edit();
+/* Rezept aus Fotos lesen. shotNo: Ergebnis verwerfen, wenn inzwischen ein anderes Rezept offen ist */
+let shotNo=0,shotUrls=[];
+function shotBusy(b){['#bShot','#bGal','#bSave'].forEach(i=>$(i).disabled=b)}
+function shotReset(){shotNo++;shotBusy(false);shotUrls.forEach(u=>URL.revokeObjectURL(u));shotUrls=[];$('#shotPics').innerHTML='';$('#shotCmp').hidden=true;$('#shotCmp').open=false;$('#shotMsg').textContent='';$('#bShot').textContent='Kamera öffnen'}
+$('#bShot').onclick=()=>$('#shotF').click();$('#bGal').onclick=()=>$('#galF').click();
+$('#bcam').onclick=()=>{edit();$('#shotF').click()};
+$('#shotF').onchange=$('#galF').onchange=async e=>{
+  const files=[...e.target.files].slice(0,6),m=$('#shotMsg'),no=shotNo;e.target.value='';if(!files.length)return;
+  shotBusy(true);for(const f of files){const u=URL.createObjectURL(f),i=new Image();shotUrls.push(u);i.src=u;i.alt='Fotografiertes Rezept';i.style.cssText='width:100%;border-radius:12px;margin-top:8px';$('#shotPics').append(i)}$('#shotCmp').hidden=false;
+  try{const r=await FotoRezept.read(files,{findTitle:!$('#fT').value.trim(),status:t=>{if(no===shotNo)m.textContent=t}});if(no!==shotNo)return;
+    /* Leere Felder füllen, weitere Fotos hinten anhängen: getippter Text bleibt erhalten */
+    for(const [i,v] of [['#fT',r.title],['#fD',r.desc],['#fZ',r.time],['#fP',r.serv]])if(v&&!$(i).value.trim())$(i).value=v;
+    for(const [i,v] of [['#fI',r.ing],['#fS',r.st]])if(v.length)$(i).value=[...lines($(i).value),...v].join('\n');
+    m.textContent=!r.ing.length&&!r.st.length?'Auf dem Foto war kein Rezepttext zu erkennen. Bitte näher heran, gerade von oben und mit mehr Licht. Handschrift klappt meist nicht.':(r.bad?`${r.bad} ${r.bad===1?'Foto war':'Fotos waren'} nicht lesbar. `:'')+'Übernommen. Bitte mit dem Foto vergleichen, vor allem die Mengen, dann speichern.'+(r.ing.some(x=>/^\d* ?\?/.test(x))?' Beim Fragezeichen war ein Bruch wie ½ nicht sicher lesbar.':'');
+    $('#bShot').textContent='Weitere Seite fotografieren'}catch(x){if(no===shotNo)m.textContent=x.message}
+  if(no===shotNo)shotBusy(false)};
 async function up(file){const b=await shrink(file);return await new Promise((ok,no)=>{const f=new FileReader();f.onload=()=>ok(f.result);f.onerror=no;f.readAsDataURL(b)})}
 /* Fotos liegen direkt im Rezept (höchstens 1 MB je Rezept), deshalb auf unter 350 KB verkleinern */
 async function shrink(f){const u=URL.createObjectURL(f);try{const i=new Image();i.src=u;await i.decode();
@@ -342,7 +363,7 @@ $('#impF').onchange=async e=>{const f=e.target.files[0],m=$('#sMsg');e.target.va
   const note=h=>{$('#grid').innerHTML=`<div class="empty" style="grid-column:1/-1">${h}</div>`};
   db=await kbReady;
   const t=setTimeout(()=>{if(!loaded)note('Die Rezepte sind gerade nicht erreichbar. Bitte Internetverbindung prüfen; sie erscheinen von selbst, sobald es klappt.')},10000);
-  {const a=document.querySelector('.ai');a.querySelector('b').textContent='📄 Aus PDF oder Text übernehmen';[$('#aLink'),$('#aImg')].forEach(e=>{e.style.display='none';e.previousElementSibling.style.display='none'});$('#bAi').textContent='Übernehmen';$('#bAi').onclick=localAi}
+  {const a=$('#pdfBox');a.querySelector('b').textContent='📄 Aus PDF oder Text übernehmen';[$('#aLink'),$('#aImg')].forEach(e=>{e.style.display='none';e.previousElementSibling.style.display='none'});$('#bAi').textContent='Übernehmen';$('#bAi').onclick=localAi}
   const lost=()=>{clearTimeout(t);live=false;if(loaded)render();else note('Die Verbindung zu den Rezepten ist abgebrochen. Bitte die App neu öffnen.')};
   db.collection('categories').onSnapshot(s=>{const was=catsOk;if(!s.metadata.fromCache)catsOk=true;if(was===catsOk&&!s.docChanges().length)return;cats=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.order||0)-(b.order||0));if(cur!=='all'&&catsOk&&!cats.some(c=>c.id===cur))cur='all';
     if($('#ovE').classList.contains('show')){const v=$('#fC').value;$('#fC').innerHTML=catOpts(v)}

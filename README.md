@@ -23,9 +23,12 @@ Schritt 2 muss vor Schritt 4 fertig sein, damit niemand anderes das Hauptkonto a
 - Haupthandy: „Das ist das Haupthandy“ antippen und mit dem Passwort anmelden.
 - Weitere Handys: Namen eintragen und Zugriff anfragen. Auf dem Haupthandy unter ⚙ den Code vergleichen und freigeben. Dort lassen sich Handys auch wieder entfernen.
 
+## Rezepte fotografieren
+📷 antippen, Rezept aufnehmen, Ergebnis prüfen, speichern. Die Texterkennung läuft auf dem Handy (`foto.js`, `vendor/ocr/`), Fotos werden dafür nicht verschickt. Gedruckter Text klappt, Handschrift meist nicht. Beim ersten Mal lädt die App dafür rund 5 MB nach, danach geht es auch ohne Internet.
+
 ## Bilder
 - Hintergrund `bg.jpg`: Cass Gilbert, „Old House at Segovia, Spain“, 1920, Smithsonian American Art Museum, CC0. Zum Tauschen einfach die Datei ersetzen und den Nachweis in `index.html` anpassen.
 - Essensfotos: CC BY 2.0, Urheber in der App unter ⚙ → Bildnachweise.
 
 ## Verwendete Bibliotheken
-Firebase JS SDK und PDF.js, beide Apache-Lizenz 2.0 (`vendor/`).
+Firebase JS SDK, PDF.js und Tesseract.js samt deutschen Sprachdaten, alle Apache-Lizenz 2.0 (`vendor/`).
